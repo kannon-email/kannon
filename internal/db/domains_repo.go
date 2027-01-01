@@ -2,6 +2,7 @@ package sqlc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -26,10 +27,12 @@ func NewDomainsRepository(db *pgxpool.Pool) domains.Repository {
 
 func (r *domainsRepository) Create(ctx context.Context, d *domains.Domain) error {
 	q := New(r.db)
+	key := d.SigningKey()
 	row, err := q.CreateDomain(ctx, CreateDomainParams{
 		Domain:         d.Name().String(),
-		DkimPrivateKey: d.DkimPrivateKey(),
-		DkimPublicKey:  d.DkimPublicKey(),
+		DkimSelector:   key.Selector,
+		DkimPrivateKey: key.PrivateKey,
+		DkimPublicKey:  key.PublicKey,
 	})
 	if err != nil {
 		var pg *pgconn.PgError
@@ -38,7 +41,19 @@ func (r *domainsRepository) Create(ctx context.Context, d *domains.Domain) error
 		}
 		return err
 	}
-	loaded, err := rowToDomain(row)
+	var policy tracking.Policy
+	if err := json.Unmarshal(row.Tracking, &policy); err != nil {
+		return fmt.Errorf("domain row %q holds a malformed tracking policy: %w", row.Domain, err)
+	}
+	loaded, err := rowToDomain(domainRow{
+		ID:             row.ID,
+		Domain:         row.Domain,
+		CreatedAt:      row.CreatedAt,
+		Tracking:       policy,
+		DkimSelector:   row.DkimSelector,
+		DkimPrivateKey: row.DkimPrivateKey,
+		DkimPublicKey:  row.DkimPublicKey,
+	})
 	if err != nil {
 		return err
 	}
@@ -58,7 +73,7 @@ func (r *domainsRepository) SetTrackingPolicy(ctx context.Context, domain values
 		}
 		return nil, err
 	}
-	return rowToDomain(row)
+	return rowToDomain(domainRow(row))
 }
 
 func (r *domainsRepository) FindByName(ctx context.Context, domain values.DomainName) (*domains.Domain, error) {
@@ -70,18 +85,18 @@ func (r *domainsRepository) FindByName(ctx context.Context, domain values.Domain
 		}
 		return nil, err
 	}
-	return rowToDomain(row)
+	return rowToDomain(domainRow(row))
 }
 
 func (r *domainsRepository) List(ctx context.Context) ([]*domains.Domain, error) {
 	q := New(r.db)
-	rows, err := q.GetAllDomains(ctx)
+	rows, err := q.GetDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*domains.Domain, 0, len(rows))
 	for _, row := range rows {
-		d, err := rowToDomain(row)
+		d, err := rowToDomain(domainRow(row))
 		if err != nil {
 			return nil, err
 		}
@@ -90,20 +105,26 @@ func (r *domainsRepository) List(ctx context.Context) ([]*domains.Domain, error)
 	return out, nil
 }
 
+// domainRow is the shape every query that reads a Domain returns: the Domain and its signing DKIM Key.
+type domainRow FindDomainRow
+
 // rowToDomain rebuilds the entity from its row. The stored name goes back through
 // values.Parse rather than being trusted: a row predating the canonical form must not become
 // a Domain whose name no Grant and no query can match, so the data fault is named instead.
-func rowToDomain(row Domain) (*domains.Domain, error) {
+func rowToDomain(row domainRow) (*domains.Domain, error) {
 	name, err := values.Parse(row.Domain)
 	if err != nil {
 		return nil, fmt.Errorf("domain row %q holds a non-canonical name: %w", row.Domain, err)
 	}
 	return domains.Load(domains.LoadParams{
-		ID:             row.ID,
-		Domain:         name,
-		DkimPrivateKey: row.DkimPrivateKey,
-		DkimPublicKey:  row.DkimPublicKey,
-		CreatedAt:      row.CreatedAt.Time,
+		ID:     row.ID,
+		Domain: name,
+		SigningKey: domains.DKIMKey{
+			Selector:   row.DkimSelector,
+			PrivateKey: row.DkimPrivateKey,
+			PublicKey:  row.DkimPublicKey,
+		},
+		CreatedAt: row.CreatedAt.Time,
 		// Normalised on the way out, so a Domain always states a ceiling on both axes. A ceiling
 		// that states nothing enforces nothing (ADR 0003), and that invariant should rest on one
 		// enforcement point rather than on the column default and the write path both holding.
@@ -117,22 +138,17 @@ func (r *domainsRepository) ListPage(ctx context.Context, page keyset.Page[value
 	if page.After != nil {
 		after = page.After.String()
 	}
-	rows, err := r.db.Query(ctx, `SELECT id, domain, dkim_private_key, dkim_public_key, created_at, tracking FROM domains WHERE domain > $1 ORDER BY domain LIMIT $2`, after, page.Limit)
+	rows, err := New(r.db).ListDomainsPage(ctx, ListDomainsPageParams{After: after, PageSize: int32(page.Limit)})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []*domains.Domain{}
-	for rows.Next() {
-		var row Domain
-		if err := rows.Scan(&row.ID, &row.Domain, &row.DkimPrivateKey, &row.DkimPublicKey, &row.CreatedAt, &row.Tracking); err != nil {
-			return nil, err
-		}
-		d, err := rowToDomain(row)
+	out := make([]*domains.Domain, 0, len(rows))
+	for _, row := range rows {
+		d, err := rowToDomain(domainRow(row))
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, d)
 	}
-	return out, rows.Err()
+	return out, nil
 }

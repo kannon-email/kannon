@@ -145,7 +145,7 @@ func TestServiceOperationsProduceWhatTheyUsedTo(t *testing.T) {
 	created, err := service.CreateDomain(ctx, values.MustParse("fresh.example.com"))
 	require.NoError(t, err)
 	assert.Equal(t, "fresh.example.com", created.Domain())
-	assert.NotEmpty(t, created.DkimPublicKey(), "a new Domain carries a freshly generated key pair")
+	assert.NotEmpty(t, created.SigningKey().PublicKey, "a new Domain carries a freshly generated key pair")
 
 	all, err := service.GetDomains(ctx)
 	require.NoError(t, err)

@@ -90,7 +90,7 @@ func (s *adminAPIService) SetTrackingPolicy(ctx context.Context, in *pb.SetTrack
 func domainToPb(d *domains.Domain) *pb.Domain {
 	return &pb.Domain{
 		Domain:     d.Domain(),
-		DkimPubKey: d.DkimPublicKey(),
+		DkimPubKey: d.SigningKey().PublicKey,
 		Tracking:   trackingpb.FromPolicy(d.TrackingPolicy()),
 	}
 }

@@ -19,6 +19,7 @@ func (h testHelper) CreateDomain(t *testing.T) values.DomainName {
 	// Create domain directly using queries
 	_, err := q.CreateDomain(ctx, CreateDomainParams{
 		Domain:         domainName,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test-private",
 		DkimPublicKey:  "test-public",
 	})

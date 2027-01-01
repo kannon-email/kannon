@@ -39,12 +39,11 @@ func (r *InMemRepository) Create(_ context.Context, d *Domain) error {
 	}
 	r.nextID++
 	stored := Load(LoadParams{
-		ID:             r.nextID,
-		Domain:         d.Name(),
-		DkimPrivateKey: d.DkimPrivateKey(),
-		DkimPublicKey:  d.DkimPublicKey(),
-		CreatedAt:      time.Now(),
-		Tracking:       initialPolicy,
+		ID:         r.nextID,
+		Domain:     d.Name(),
+		SigningKey: d.SigningKey(),
+		CreatedAt:  time.Now(),
+		Tracking:   initialPolicy,
 	})
 	r.byName[d.Name()] = stored
 	*d = *copyDomain(stored)
@@ -113,11 +112,10 @@ func (r *InMemRepository) sorted(order func(a, b *Domain) int) []*Domain {
 // out, as the sqlc-backed Repository does, so a Domain always states a ceiling on both axes.
 func copyDomain(d *Domain) *Domain {
 	return Load(LoadParams{
-		ID:             d.ID(),
-		Domain:         d.Name(),
-		DkimPrivateKey: d.DkimPrivateKey(),
-		DkimPublicKey:  d.DkimPublicKey(),
-		CreatedAt:      d.CreatedAt(),
-		Tracking:       d.TrackingPolicy().Normalized(),
+		ID:         d.ID(),
+		Domain:     d.Name(),
+		SigningKey: d.SigningKey(),
+		CreatedAt:  d.CreatedAt(),
+		Tracking:   d.TrackingPolicy().Normalized(),
 	})
 }

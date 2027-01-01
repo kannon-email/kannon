@@ -301,7 +301,8 @@ The variable does not have to be renamed: the file can go on referring to whatev
 
 Kannon requires a PostgreSQL database, migrated with [dbmate](https://github.com/amacneil/dbmate) via `kannon migrate main`. Main tables (physical names retained for backward compatibility; see [`CONTEXT.md`](./CONTEXT.md) for the corresponding domain entities):
 
-- **domains**: Registered sender Domains (domain name + DKIM keypair + Tracking Policy ceiling)
+- **domains**: Registered sender Domains (domain name + Tracking Policy ceiling)
+- **dkim_keys**: The DKIM Keys of each Domain, one of which signs its mail
 - **api_keys**: API Keys for authentication (multiple keys per Domain; hashed at rest, expirable, revocable)
 - **messages**: One row per **Batch** — subject, Sender, template reference, attachments, custom headers, Tracking Policy (legacy table name; the entity is a Batch). A REST Batch is deleted with its history, 30 days after it completes; a Mailer API Batch, which has no history, 30 days after intake once none of its Deliveries is left in the Pool
 - **sending_pool_emails**: The Pool — one row per **Delivery** (recipient, scheduled time, retry count, per-recipient fields, frozen Tracking Policy). Rows are deleted on terminal outcomes

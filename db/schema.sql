@@ -1,7 +1,7 @@
 \restrict dbmate
 
--- Dumped from database version 18.6 (Homebrew)
--- Dumped by pg_dump version 18.6 (Homebrew)
+-- Dumped from database version 18.7
+-- Dumped by pg_dump version 18.7 (Homebrew)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -53,6 +53,34 @@ BEGIN
  WHERE r.batch_id=NEW.batch_id AND r.completed_at IS NULL
  AND NOT EXISTS (SELECT 1 FROM delivery_intake_facts f WHERE f.batch_id=r.batch_id AND f.outcome_at IS NULL);
  RETURN NEW;
+END $$;
+
+
+--
+-- Name: copy_dkim_key_to_domain_keypair(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.copy_dkim_key_to_domain_keypair() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    UPDATE domains SET dkim_private_key = NEW.private_key, dkim_public_key = NEW.public_key
+    WHERE domain = NEW.domain AND dkim_private_key = '';
+    RETURN NULL;
+END $$;
+
+
+--
+-- Name: copy_domain_keypair_to_dkim_keys(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.copy_domain_keypair_to_dkim_keys() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    INSERT INTO dkim_keys (domain, selector, private_key, public_key, signing)
+    VALUES (NEW.domain, 'kannon', NEW.dkim_private_key, NEW.dkim_public_key, TRUE);
+    RETURN NULL;
 END $$;
 
 
@@ -289,6 +317,21 @@ CREATE TABLE public.delivery_intake_facts (
 
 
 --
+-- Name: dkim_keys; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.dkim_keys (
+    domain character varying(254) NOT NULL,
+    selector character varying NOT NULL,
+    private_key character varying NOT NULL,
+    public_key character varying NOT NULL,
+    signing boolean NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT dkim_keys_selector_check CHECK (((selector)::text <> ''::text))
+);
+
+
+--
 -- Name: domain_template; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -318,8 +361,8 @@ CREATE TABLE public.domains (
     id integer NOT NULL,
     domain character varying(254) NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
-    dkim_private_key character varying NOT NULL,
-    dkim_public_key character varying NOT NULL,
+    dkim_private_key character varying DEFAULT ''::character varying NOT NULL,
+    dkim_public_key character varying DEFAULT ''::character varying NOT NULL,
     tracking jsonb DEFAULT '{"links": "identified", "opens": "identified"}'::jsonb NOT NULL,
     CONSTRAINT domains_domain_check CHECK (((domain)::text ~ '^[a-z0-9_-]+(\.[a-z0-9_-]+)+$'::text))
 );
@@ -637,6 +680,14 @@ ALTER TABLE ONLY public.delivery_intake_facts
 
 
 --
+-- Name: dkim_keys dkim_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dkim_keys
+    ADD CONSTRAINT dkim_keys_pkey PRIMARY KEY (domain, selector);
+
+
+--
 -- Name: domain_template domain_template_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -822,6 +873,13 @@ CREATE INDEX delivery_history_order ON public.delivery_intake_facts USING btree 
 
 
 --
+-- Name: dkim_keys_one_signing_per_domain; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX dkim_keys_one_signing_per_domain ON public.dkim_keys USING btree (domain) WHERE signing;
+
+
+--
 -- Name: domain_template_domain_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -948,6 +1006,20 @@ CREATE TRIGGER complete_batch_history AFTER UPDATE ON public.delivery_intake_fac
 
 
 --
+-- Name: dkim_keys copy_dkim_key_to_domain_keypair; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER copy_dkim_key_to_domain_keypair AFTER INSERT ON public.dkim_keys FOR EACH ROW WHEN (new.signing) EXECUTE FUNCTION public.copy_dkim_key_to_domain_keypair();
+
+
+--
+-- Name: domains copy_domain_keypair_to_dkim_keys; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER copy_domain_keypair_to_dkim_keys AFTER INSERT ON public.domains FOR EACH ROW WHEN (((new.dkim_private_key)::text <> ''::text)) EXECUTE FUNCTION public.copy_domain_keypair_to_dkim_keys();
+
+
+--
 -- Name: delivery_intake_facts initialize_delivery_history; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1006,6 +1078,14 @@ ALTER TABLE ONLY public.batch_content_snapshots
 
 ALTER TABLE ONLY public.delivery_intake_facts
     ADD CONSTRAINT delivery_intake_facts_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES public.batch_intake_receipts(batch_id);
+
+
+--
+-- Name: dkim_keys dkim_keys_domain_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dkim_keys
+    ADD CONSTRAINT dkim_keys_domain_fkey FOREIGN KEY (domain) REFERENCES public.domains(domain) ON DELETE CASCADE;
 
 
 --
@@ -1068,4 +1148,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261031174350'),
     ('20261031174606'),
     ('20261031175305'),
-    ('20261101173452');
+    ('20261101173452'),
+    ('20270101155725');

@@ -41,8 +41,10 @@ func testCreate(t *testing.T, repo Repository) {
 
 		d, err := New(name)
 		require.NoError(t, err)
-		assert.NotEmpty(t, d.DkimPrivateKey(), "New should generate a DKIM private key")
-		assert.NotEmpty(t, d.DkimPublicKey(), "New should generate a DKIM public key")
+		key := d.SigningKey()
+		assert.Equal(t, "kannon", key.Selector)
+		assert.NotEmpty(t, key.PrivateKey, "New should generate a DKIM private key")
+		assert.NotEmpty(t, key.PublicKey, "New should generate a DKIM public key")
 
 		require.NoError(t, repo.Create(ctx, d))
 		assert.NotZero(t, d.ID(), "ID should be populated after create")
@@ -52,8 +54,37 @@ func testCreate(t *testing.T, repo Repository) {
 		require.NoError(t, err)
 		assert.Equal(t, d.ID(), fetched.ID())
 		assert.Equal(t, name, fetched.Name())
-		assert.Equal(t, d.DkimPublicKey(), fetched.DkimPublicKey())
-		assert.Equal(t, d.DkimPrivateKey(), fetched.DkimPrivateKey())
+	})
+
+	t.Run("EveryReadReturnsTheSigningKey", func(t *testing.T) {
+		ctx := t.Context()
+		prefix := fmt.Sprintf("signing-key-%d-", time.Now().UnixNano())
+		d, err := New(values.MustParse(prefix + "a.test"))
+		require.NoError(t, err)
+		want := d.SigningKey()
+		require.NoError(t, repo.Create(ctx, d))
+		assert.Equal(t, want, d.SigningKey(), "Create must keep the key it was given")
+
+		found, err := repo.FindByName(ctx, d.Name())
+		require.NoError(t, err)
+		assert.Equal(t, want, found.SigningKey())
+
+		updated, err := repo.SetTrackingPolicy(ctx, d.Name(), d.TrackingPolicy())
+		require.NoError(t, err)
+		assert.Equal(t, want, updated.SigningKey())
+
+		all, err := repo.List(ctx)
+		require.NoError(t, err)
+		i := slices.IndexFunc(all, func(o *Domain) bool { return o.Name() == d.Name() })
+		require.NotEqual(t, -1, i)
+		assert.Equal(t, want, all[i].SigningKey())
+
+		cursor := values.MustParse(prefix + ".test")
+		page, err := repo.ListPage(ctx, keyset.Page[values.DomainName]{After: &cursor, Limit: 1})
+		require.NoError(t, err)
+		require.Len(t, page, 1)
+		require.Equal(t, d.Name(), page[0].Name())
+		assert.Equal(t, want, page[0].SigningKey())
 	})
 
 	// A new Domain's ceiling is identified on both axes. New states no Policy, so the Repository is
