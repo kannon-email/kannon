@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	beforeDKIMKeys = "20261101173452"
-	expandDKIMKeys = "20270101155725"
+	beforeDKIMKeys   = "20261101173452"
+	expandDKIMKeys   = "20270101155725"
+	contractDKIMKeys = "20270101160201"
 )
 
 func TestMain(m *testing.M) { tests.Main(m.Run) }
@@ -66,6 +67,28 @@ func TestExpandDKIMKeys(t *testing.T) {
 	})
 }
 
+// That the release which created dkim_keys runs on the contracted schema needs no test here: no query
+// changed since, and every repository test runs on that schema.
+func TestContractDKIMKeys(t *testing.T) {
+	dbURL := emptyDatabase(t)
+	migrateTo(t, dbURL, beforeDKIMKeys)
+	conn := connect(t, dbURL)
+	exec(t, conn, previousCreateDomain, "existing.test", "existing-private", "existing-public")
+	migrateTo(t, dbURL, expandDKIMKeys)
+	want := dkimKeys(t, conn, "existing.test")
+
+	exec(t, conn, `UPDATE dkim_keys SET signing = FALSE`)
+	err := tryMigrateTo(t, dbURL, contractDKIMKeys)
+	require.ErrorContains(t, err, "no signing row in dkim_keys for: existing.test")
+	requirePreviousReleaseSignsWith(t, conn, "existing.test", "existing-private", "existing-public")
+
+	exec(t, conn, `UPDATE dkim_keys SET signing = TRUE`)
+	migrateTo(t, dbURL, contractDKIMKeys)
+	require.Equal(t, want, dkimKeys(t, conn, "existing.test"))
+	_, err = conn.Exec(t.Context(), `SELECT dkim_private_key FROM domains`)
+	require.ErrorContains(t, err, "does not exist")
+}
+
 func emptyDatabase(t *testing.T) string {
 	t.Helper()
 	dbURL, purge, err := tests.TestPostgresURL()
@@ -86,6 +109,11 @@ func connect(t *testing.T, dbURL string) *pgx.Conn {
 // stopped at that release would have.
 func migrateTo(t *testing.T, dbURL, version string) {
 	t.Helper()
+	require.NoError(t, tryMigrateTo(t, dbURL, version))
+}
+
+func tryMigrateTo(t *testing.T, dbURL, version string) error {
+	t.Helper()
 	files, err := iofs.Glob(fs, "migrations/*.sql")
 	require.NoError(t, err)
 	upTo := fstest.MapFS{}
@@ -103,7 +131,7 @@ func migrateTo(t *testing.T, dbURL, version string) {
 	migrator.FS = upTo
 	migrator.MigrationsDir = []string{"migrations"}
 	migrator.AutoDumpSchema = false
-	require.NoError(t, migrator.Migrate())
+	return migrator.Migrate()
 }
 
 func exec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {

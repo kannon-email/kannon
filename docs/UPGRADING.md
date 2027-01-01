@@ -5,6 +5,23 @@ releases that change behaviour of an installation already in production appear
 here; everything else is in [`CHANGELOG.md`](../CHANGELOG.md), which is
 generated from commits.
 
+## Unreleased — the DKIM columns of `domains` are dropped
+
+### What changes
+
+`domains.dkim_private_key` and `domains.dkim_public_key` are gone. The keys live
+only in `dkim_keys`.
+
+### What you have to do
+
+To upgrade without downtime, first run the release that introduced `dkim_keys`
+(see below) on every process. Processes of an earlier release read the dropped
+columns and stop signing mail as soon as the migration runs. Otherwise stop every
+process, run `kannon migrate main`, and start the new ones.
+
+The migration refuses to run, and changes nothing, if a Domain has no signing
+row in `dkim_keys`.
+
 ## Unreleased — DKIM Keys in a table of their own
 
 ### What changes
