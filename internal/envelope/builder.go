@@ -18,7 +18,7 @@ import (
 )
 
 // SendingData is the per-Batch lookup the Builder needs to render an
-// outgoing Envelope: template HTML + Domain DKIM keys + Batch metadata.
+// outgoing Envelope: template HTML + the Domain's signing DKIM Key + Batch metadata.
 // It is populated by a SendingDataSource at the storage boundary.
 type SendingData struct {
 	LiteralFields  bool
@@ -28,6 +28,7 @@ type SendingData struct {
 	MessageID      string
 	SenderEmail    string
 	SenderAlias    string
+	DkimSelector   string
 	DkimPrivateKey string
 	Attachments    map[string][]byte
 	Headers        batch.Headers
@@ -72,7 +73,7 @@ var ErrContentTooLarge = errors.New("personalised content exceeds the maximum pa
 // tracking tokens. rp signs the return path, so the inbound SMTP server can tell a real bounce from
 // a forged one. maxPayload bounds a Delivery's personalised content in bytes; zero leaves it
 // unchecked. The production source is the sqlc-backed one in internal/db, which resolves the
-// Batch + Template + Domain join in a single query.
+// Batch + Template + DKIM Key join in a single query.
 func NewBuilder(source SendingDataSource, tokens TokenIssuer, rp returnpath.Signer, maxPayload int) Builder {
 	return &defaultBuilder{
 		source:     source,
@@ -117,7 +118,7 @@ func (b *defaultBuilder) Build(ctx context.Context, d *delivery.Delivery) (*Enve
 		return nil, err
 	}
 
-	signedMsg, err := signMessage(data.Domain, data.DkimPrivateKey, msg)
+	signedMsg, err := signMessage(data, msg)
 	if err != nil {
 		return nil, err
 	}
@@ -251,11 +252,11 @@ var dkimSignedHeaders = []string{
 	headerListUnsubscribePost, headerListUnsubscribePost,
 }
 
-func signMessage(domain, dkimPrivateKey string, msg []byte) ([]byte, error) {
+func signMessage(data SendingData, msg []byte) ([]byte, error) {
 	signData := dkim.SignData{
-		PrivateKey: dkimPrivateKey,
-		Domain:     domain,
-		Selector:   "kannon",
+		PrivateKey: data.DkimPrivateKey,
+		Domain:     data.Domain,
+		Selector:   data.DkimSelector,
 		Headers:    dkimSignedHeaders,
 	}
 

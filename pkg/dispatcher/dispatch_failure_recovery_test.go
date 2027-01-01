@@ -88,6 +88,7 @@ func seedBatchWithMissingTemplate(t *testing.T) (batch.ID, string, string) {
 	domain := fmt.Sprintf("recovery-%d.test", time.Now().UnixNano())
 	_, err = q.CreateDomain(ctx, sqlc.CreateDomainParams{
 		Domain:         domain,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: keys.PrivateKey,
 		DkimPublicKey:  keys.PublicKey,
 	})

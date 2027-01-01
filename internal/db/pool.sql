@@ -87,8 +87,8 @@ SELECT
     COALESCE(s.html,t.html) AS html,
     (s.batch_id IS NOT NULL)::boolean AS literal_fields,
     m.domain,
-    d.dkim_private_key,
-    d.dkim_public_key,
+    k.selector AS dkim_selector,
+    k.private_key AS dkim_private_key,
     m.subject,
     m.message_id,
     m.sender_email,
@@ -97,7 +97,7 @@ SELECT
     m.headers
 FROM messages as m
     JOIN templates as t ON t.template_id = m.template_id
-    JOIN domains as d ON d.domain = m.domain
+    JOIN dkim_keys as k ON k.domain = m.domain AND k.signing
     LEFT JOIN batch_content_snapshots s ON s.batch_id = m.message_id
     WHERE m.message_id = @message_id;
 -- name: CountPoolByStatus :many

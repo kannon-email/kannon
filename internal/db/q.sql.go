@@ -8,53 +8,92 @@ package sqlc
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	tracking "github.com/kannon-email/kannon/internal/tracking"
 )
 
 const createDomain = `-- name: CreateDomain :one
-INSERT INTO domains
-    (domain, dkim_private_key, dkim_public_key)
-    VALUES ($1, $2, $3)
-    RETURNING id, domain, created_at, dkim_private_key, dkim_public_key, tracking
+WITH d AS (
+    INSERT INTO domains (domain) VALUES ($1)
+    RETURNING id, domain, created_at, tracking
+), k AS (
+    INSERT INTO dkim_keys (domain, selector, private_key, public_key, signing)
+    SELECT d.domain, $2, $3, $4, TRUE FROM d
+    RETURNING selector, private_key, public_key
+)
+SELECT
+    d.id, d.domain, d.created_at, d.tracking,
+    k.selector AS dkim_selector, k.private_key AS dkim_private_key, k.public_key AS dkim_public_key
+FROM d, k
 `
 
 type CreateDomainParams struct {
 	Domain         string
+	DkimSelector   string
 	DkimPrivateKey string
 	DkimPublicKey  string
 }
 
-func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (Domain, error) {
-	row := q.db.QueryRow(ctx, createDomain, arg.Domain, arg.DkimPrivateKey, arg.DkimPublicKey)
-	var i Domain
+type CreateDomainRow struct {
+	ID             int32
+	Domain         string
+	CreatedAt      pgtype.Timestamp
+	Tracking       []byte
+	DkimSelector   string
+	DkimPrivateKey string
+	DkimPublicKey  string
+}
+
+func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (CreateDomainRow, error) {
+	row := q.db.QueryRow(ctx, createDomain,
+		arg.Domain,
+		arg.DkimSelector,
+		arg.DkimPrivateKey,
+		arg.DkimPublicKey,
+	)
+	var i CreateDomainRow
 	err := row.Scan(
 		&i.ID,
 		&i.Domain,
 		&i.CreatedAt,
+		&i.Tracking,
+		&i.DkimSelector,
 		&i.DkimPrivateKey,
 		&i.DkimPublicKey,
-		&i.Tracking,
 	)
 	return i, err
 }
 
 const findDomain = `-- name: FindDomain :one
 SELECT
-    id, domain, created_at, dkim_private_key, dkim_public_key, tracking
-FROM domains
-    WHERE domain = $1
+    d.id, d.domain, d.created_at, d.tracking,
+    k.selector AS dkim_selector, k.private_key AS dkim_private_key, k.public_key AS dkim_public_key
+FROM domains d
+    JOIN dkim_keys k ON k.domain = d.domain AND k.signing
+    WHERE d.domain = $1
 `
 
-func (q *Queries) FindDomain(ctx context.Context, domain string) (Domain, error) {
+type FindDomainRow struct {
+	ID             int32
+	Domain         string
+	CreatedAt      pgtype.Timestamp
+	Tracking       tracking.Policy
+	DkimSelector   string
+	DkimPrivateKey string
+	DkimPublicKey  string
+}
+
+func (q *Queries) FindDomain(ctx context.Context, domain string) (FindDomainRow, error) {
 	row := q.db.QueryRow(ctx, findDomain, domain)
-	var i Domain
+	var i FindDomainRow
 	err := row.Scan(
 		&i.ID,
 		&i.Domain,
 		&i.CreatedAt,
+		&i.Tracking,
+		&i.DkimSelector,
 		&i.DkimPrivateKey,
 		&i.DkimPublicKey,
-		&i.Tracking,
 	)
 	return i, err
 }
@@ -86,29 +125,42 @@ func (q *Queries) FindTemplate(ctx context.Context, arg FindTemplateParams) (Tem
 	return i, err
 }
 
-const getAllDomains = `-- name: GetAllDomains :many
+const getDomains = `-- name: GetDomains :many
 SELECT
-    id, domain, created_at, dkim_private_key, dkim_public_key, tracking
-FROM domains
-ORDER BY id
+    d.id, d.domain, d.created_at, d.tracking,
+    k.selector AS dkim_selector, k.private_key AS dkim_private_key, k.public_key AS dkim_public_key
+FROM domains d
+    JOIN dkim_keys k ON k.domain = d.domain AND k.signing
+ORDER BY d.id
 `
 
-func (q *Queries) GetAllDomains(ctx context.Context) ([]Domain, error) {
-	rows, err := q.db.Query(ctx, getAllDomains)
+type GetDomainsRow struct {
+	ID             int32
+	Domain         string
+	CreatedAt      pgtype.Timestamp
+	Tracking       tracking.Policy
+	DkimSelector   string
+	DkimPrivateKey string
+	DkimPublicKey  string
+}
+
+func (q *Queries) GetDomains(ctx context.Context) ([]GetDomainsRow, error) {
+	rows, err := q.db.Query(ctx, getDomains)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Domain
+	var items []GetDomainsRow
 	for rows.Next() {
-		var i Domain
+		var i GetDomainsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Domain,
 			&i.CreatedAt,
+			&i.Tracking,
+			&i.DkimSelector,
 			&i.DkimPrivateKey,
 			&i.DkimPublicKey,
-			&i.Tracking,
 		); err != nil {
 			return nil, err
 		}
@@ -120,26 +172,49 @@ func (q *Queries) GetAllDomains(ctx context.Context) ([]Domain, error) {
 	return items, nil
 }
 
-const getDomains = `-- name: GetDomains :many
-SELECT id, domain, created_at, dkim_private_key, dkim_public_key, tracking FROM domains ORDER BY id
+const listDomainsPage = `-- name: ListDomainsPage :many
+SELECT
+    d.id, d.domain, d.created_at, d.tracking,
+    k.selector AS dkim_selector, k.private_key AS dkim_private_key, k.public_key AS dkim_public_key
+FROM domains d
+    JOIN dkim_keys k ON k.domain = d.domain AND k.signing
+    WHERE d.domain > $1
+    ORDER BY d.domain
+    LIMIT $2
 `
 
-func (q *Queries) GetDomains(ctx context.Context) ([]Domain, error) {
-	rows, err := q.db.Query(ctx, getDomains)
+type ListDomainsPageParams struct {
+	After    string
+	PageSize int32
+}
+
+type ListDomainsPageRow struct {
+	ID             int32
+	Domain         string
+	CreatedAt      pgtype.Timestamp
+	Tracking       tracking.Policy
+	DkimSelector   string
+	DkimPrivateKey string
+	DkimPublicKey  string
+}
+
+func (q *Queries) ListDomainsPage(ctx context.Context, arg ListDomainsPageParams) ([]ListDomainsPageRow, error) {
+	rows, err := q.db.Query(ctx, listDomainsPage, arg.After, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Domain
+	var items []ListDomainsPageRow
 	for rows.Next() {
-		var i Domain
+		var i ListDomainsPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Domain,
 			&i.CreatedAt,
+			&i.Tracking,
+			&i.DkimSelector,
 			&i.DkimPrivateKey,
 			&i.DkimPublicKey,
-			&i.Tracking,
 		); err != nil {
 			return nil, err
 		}
@@ -152,10 +227,13 @@ func (q *Queries) GetDomains(ctx context.Context) ([]Domain, error) {
 }
 
 const setDomainTracking = `-- name: SetDomainTracking :one
-UPDATE domains
+UPDATE domains d
     SET tracking = $2
-    WHERE domain = $1
-    RETURNING id, domain, created_at, dkim_private_key, dkim_public_key, tracking
+    FROM dkim_keys k
+    WHERE d.domain = $1 AND k.domain = d.domain AND k.signing
+    RETURNING
+    d.id, d.domain, d.created_at, d.tracking,
+    k.selector AS dkim_selector, k.private_key AS dkim_private_key, k.public_key AS dkim_public_key
 `
 
 type SetDomainTrackingParams struct {
@@ -163,16 +241,27 @@ type SetDomainTrackingParams struct {
 	Tracking tracking.Policy
 }
 
-func (q *Queries) SetDomainTracking(ctx context.Context, arg SetDomainTrackingParams) (Domain, error) {
+type SetDomainTrackingRow struct {
+	ID             int32
+	Domain         string
+	CreatedAt      pgtype.Timestamp
+	Tracking       tracking.Policy
+	DkimSelector   string
+	DkimPrivateKey string
+	DkimPublicKey  string
+}
+
+func (q *Queries) SetDomainTracking(ctx context.Context, arg SetDomainTrackingParams) (SetDomainTrackingRow, error) {
 	row := q.db.QueryRow(ctx, setDomainTracking, arg.Domain, arg.Tracking)
-	var i Domain
+	var i SetDomainTrackingRow
 	err := row.Scan(
 		&i.ID,
 		&i.Domain,
 		&i.CreatedAt,
+		&i.Tracking,
+		&i.DkimSelector,
 		&i.DkimPrivateKey,
 		&i.DkimPublicKey,
-		&i.Tracking,
 	)
 	return i, err
 }

@@ -18,6 +18,7 @@ func (h templatesTestHelper) CreateDomain(t *testing.T) values.DomainName {
 	domainName := fmt.Sprintf("test-tpl-%d.com", time.Now().UnixNano())
 	_, err := q.CreateDomain(ctx, CreateDomainParams{
 		Domain:         domainName,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test-private",
 		DkimPublicKey:  "test-public",
 	})

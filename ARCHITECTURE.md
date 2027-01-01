@@ -87,7 +87,7 @@ Kannon is a cloud-native, scalable SMTP mail sender designed for Kubernetes and 
 
 - Defines the SenderDomain entity (the sender-tenant identity per
   `CONTEXT.md`), `Repository` interface, and `New` / `Load` constructors
-  for the domain name + DKIM key pair under which Batches are authored.
+  for the domain name + signing DKIM Key under which Batches are authored.
   Follows the same pattern as `internal/apikeys/` (entity + repo + repospec);
   the sqlc-backed implementation lives in `internal/db/`. The Go type is
   named `Domain` rather than `SenderDomain` for historical reasons; the

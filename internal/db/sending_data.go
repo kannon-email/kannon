@@ -16,7 +16,7 @@ type sendingDataSource struct {
 }
 
 // NewSendingDataSource creates the PostgreSQL-backed source of a Batch's rendering inputs. It
-// resolves the Batch + Template + Domain join in a single query (GetSendingData in pool.sql).
+// resolves the Batch + Template + DKIM Key join in a single query (GetSendingData in pool.sql).
 func NewSendingDataSource(db *pgxpool.Pool) envelope.SendingDataSource {
 	return &sendingDataSource{db: db}
 }
@@ -43,6 +43,7 @@ func (s *sendingDataSource) GetSendingData(ctx context.Context, batchID batch.ID
 		MessageID:      row.MessageID,
 		SenderEmail:    row.SenderEmail,
 		SenderAlias:    row.SenderAlias,
+		DkimSelector:   row.DkimSelector,
 		DkimPrivateKey: row.DkimPrivateKey,
 		Attachments:    atts,
 		Headers: batch.Headers{
