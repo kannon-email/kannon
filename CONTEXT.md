@@ -13,8 +13,20 @@ The input description of one target for a Batch: an email address plus per-recip
 _Avoid_: To, Addressee, Target (when meaning the Recipient)
 
 **Domain**:
-The sender-tenant entity. Identified by a **domain name**, holds a DKIM keypair, and owns API Keys, Templates, Batches, and Deliveries. In this codebase "Domain" *always* means this entity — the DDD sense of "domain" is not used. The domain name is canonical: lower-cased, at least two labels, and carrying none of the punctuation an authorization path is built from (`internal/values`). Its typed form is `values.DomainName`; the wire and DB field is `domain`, which agrees with the term, so the rename of that field this entry used to queue no longer has a reason.
+The sender-tenant entity. Identified by a **domain name**, which is the host its mail is From and DKIM-signed as — a company's root domain included (ADR 0020) — and owns **DKIM Keys**, API Keys, Templates, Batches, and Deliveries. In this codebase "Domain" *always* means this entity — the DDD sense of "domain" is not used. The domain name is canonical: lower-cased, at least two labels, and carrying none of the punctuation an authorization path is built from (`internal/values`). Its typed form is `values.DomainName`; the wire and DB field is `domain`, which agrees with the term, so the rename of that field this entry used to queue no longer has a reason.
 _Avoid_: Tenant, Account, SenderIdentity (these are not used in Kannon's vocabulary); FQDN — the trailing dot is what marks a name fully qualified and `values.Parse` refuses one, so the abbreviation would assert a form the type does not accept
+
+**Mail Host**:
+The subdomain of a **Domain** that points at Kannon and receives what comes back from its mail: bounces, opens and clicks. It keeps Kannon's records off the domain name itself, whose MX and SPF belong to the company's own mail provider. A Domain without one is a **legacy Domain**: its bounces come back to the domain name and its tracking to `stats.<domain name>`.
+_Avoid_: Return Path (the bounce address, not the host it is under), Stats Host, Sending Subdomain
+
+**DKIM Key**:
+A keypair that signs a **Domain**'s mail, published by the Domain under the key's **selector**. It belongs to exactly one Domain and is never shared; a Domain may hold several, of which one signs.
+_Avoid_: Domain Key, Signing Identity
+
+**Domain Verification**:
+The check, made on request, that a **Domain**'s DKIM Key is published and its **Mail Host** points at Kannon. Until it succeeds once the Domain may not send; once it has, records that disappear later do not undo it. A legacy Domain is exempt.
+_Avoid_: Validation (what the **Validator** does to a Delivery)
 
 **Template**:
 A stored email body keyed by `template_id`, owned by a Domain. Has a **lifetime** that distinguishes how it was created and how it is managed.
@@ -243,6 +255,8 @@ _Avoid_: Reaper / Reaping, Sweep / Sweeper, Requeue, Janitor, Unstick. *Stranded
 ## Relationships
 
 - A **Domain** owns many **Templates**, **API Keys**, **Batches**, and (transitively) **Deliveries**
+- A **Domain** holds one or more **DKIM Keys**, exactly one of which signs
+- A **Domain** has at most one **Mail Host**, and a **Mail Host** belongs to exactly one **Domain**
 - A **Batch** contains one or more **Deliveries** (one per Recipient)
 - A **Delivery** is built into exactly one **Envelope** when dispatched
 - An **Envelope** belongs to exactly one **Delivery**
