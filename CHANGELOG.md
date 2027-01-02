@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/kannon-email/kannon/compare/v0.6.0...v0.7.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **db:** processes older than the release that introduced dkim_keys stop signing mail once this migration runs. To upgrade without downtime, run that release on every process first.
+
+### Features
+
+* **db:** drop the DKIM columns of domains ([#528](https://github.com/kannon-email/kannon/issues/528)) ([3b35472](https://github.com/kannon-email/kannon/commit/3b3547207ac2872c0e4046f0e161c1b5b5a94d97))
+
 ## [0.6.0](https://github.com/kannon-email/kannon/compare/v0.5.1...v0.6.0) (2027-01-02)
 
 
