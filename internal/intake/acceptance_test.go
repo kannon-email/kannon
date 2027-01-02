@@ -34,7 +34,7 @@ func TestAcceptance(t *testing.T) {
 	t.Cleanup(func() { pool.Close(); require.NoError(t, purge()) })
 	name := values.MustParse("intake.example.com")
 	q := sqlc.New(pool)
-	_, err = q.CreateDomain(t.Context(), sqlc.CreateDomainParams{Domain: name.String(), DkimPrivateKey: "private", DkimPublicKey: "public"})
+	_, err = q.CreateDomain(t.Context(), sqlc.CreateDomainParams{Domain: name.String(), DkimSelector: "kannon", DkimPrivateKey: "private", DkimPublicKey: "public"})
 	require.NoError(t, err)
 	domain, err := sqlc.NewDomainsRepository(pool).FindByName(t.Context(), name)
 	require.NoError(t, err)

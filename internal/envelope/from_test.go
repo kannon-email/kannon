@@ -21,6 +21,7 @@ func buildWithSenderAlias(t *testing.T, alias string) *mail.Message {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    alias,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: newDKIMKeys(t),
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "ltok", open: "otok"}, testReturnPath, 0)

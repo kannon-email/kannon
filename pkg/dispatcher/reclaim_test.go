@@ -104,6 +104,7 @@ func seedReclaimBatch(t *testing.T) (batch.ID, string) {
 	domain := fmt.Sprintf("reclaim-%d.test", time.Now().UnixNano())
 	_, err := q.CreateDomain(ctx, sqlc.CreateDomainParams{
 		Domain:         domain,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test-private",
 		DkimPublicKey:  "test-public",
 	})

@@ -14,8 +14,8 @@ import (
 type Repository interface {
 	// ListPage returns Domains in ascending name order, strictly after page.After.
 	ListPage(ctx context.Context, page keyset.Page[values.DomainName]) ([]*Domain, error)
-	// Create persists a new Domain. The DKIM key pair must already be
-	// populated by New. Returns ErrDomainAlreadyExists for a duplicate name.
+	// Create persists a new Domain and its signing DKIM Key, which New must already have
+	// generated. Returns ErrDomainAlreadyExists for a duplicate name.
 	Create(ctx context.Context, d *Domain) error
 
 	// SetTrackingPolicy replaces the Domain's Tracking Policy and returns the updated Domain. A

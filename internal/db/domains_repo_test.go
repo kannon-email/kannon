@@ -50,3 +50,29 @@ func TestDomainCeilingSurvivesAMalformedRow(t *testing.T) {
 	require.Equal(t, tracking.ModeOff, got.TrackingPolicy().Links,
 		"an axis a Domain leaves unstated must enforce the floor, not nothing")
 }
+
+// Rotation rests on both: a Domain may hold several DKIM Keys, but a selector names one of them and
+// only one of them signs.
+func TestDKIMKeyConstraints(t *testing.T) {
+	t.Cleanup(func() {
+		//nolint:errcheck // best-effort test cleanup
+		db.Exec(context.Background(), "DELETE FROM domains CASCADE")
+	})
+	d, err := domains.New(values.MustParse("dkim-constraints.test"))
+	require.NoError(t, err)
+	require.NoError(t, NewDomainsRepository(db).Create(t.Context(), d))
+
+	insert := func(selector string, signing bool) error {
+		_, err := db.Exec(t.Context(),
+			`INSERT INTO dkim_keys (domain, selector, private_key, public_key, signing) VALUES ($1, $2, 'private', 'public', $3)`,
+			d.Domain(), selector, signing)
+		return err
+	}
+	require.NoError(t, insert("next", false))
+	require.ErrorContains(t, insert("next", false), "dkim_keys_pkey")
+	require.ErrorContains(t, insert("other", true), "dkim_keys_one_signing_per_domain")
+
+	got, err := NewDomainsRepository(db).FindByName(t.Context(), d.Name())
+	require.NoError(t, err)
+	require.Equal(t, d.SigningKey(), got.SigningKey(), "a key that does not sign must not be read as the one that does")
+}

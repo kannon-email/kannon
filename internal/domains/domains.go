@@ -1,6 +1,6 @@
 // Package domains defines the SenderDomain domain entity per CONTEXT.md: the sender-tenant
-// identity (domain name + DKIM key pair) under which Batches are authored and mail is signed. The
-// Go type is Domain for historical reasons; storage row sqlc.Domain, wire payload proto Domain.
+// identity (domain name + DKIM Keys) under which Batches are authored and mail is signed. The
+// Go type is Domain for historical reasons; wire payload proto Domain.
 package domains
 
 import (
@@ -18,18 +18,28 @@ var (
 	ErrDomainNotFound      = apperr.New(apperr.NotFound, "not_found", "domain not found")
 )
 
-// Domain is the SenderDomain entity: a sender-tenant identified by its domain
-// name and the DKIM key pair used to sign outgoing mail for it.
-type Domain struct {
-	id             int32
-	domain         values.DomainName
-	dkimPrivateKey string
-	dkimPublicKey  string
-	createdAt      time.Time
-	tracking       tracking.Policy
+// defaultSelector is the selector of every Domain's first DKIM Key. Customers have published their
+// key under it, so it cannot change for a key that already exists.
+const defaultSelector = "kannon"
+
+// DKIMKey is a keypair that signs a Domain's mail, published under its selector.
+type DKIMKey struct {
+	Selector   string
+	PrivateKey string
+	PublicKey  string
 }
 
-// New creates a new SenderDomain with a freshly generated DKIM key pair. The numeric id, createdAt
+// Domain is the SenderDomain entity: a sender-tenant identified by its domain
+// name. Storage may hold several DKIM Keys for it; the entity carries the one that signs.
+type Domain struct {
+	id         int32
+	domain     values.DomainName
+	signingKey DKIMKey
+	createdAt  time.Time
+	tracking   tracking.Policy
+}
+
+// New creates a new SenderDomain with a freshly generated DKIM Key. The numeric id, createdAt
 // and Tracking Policy are populated by the repository on Create, so the starting Policy is stated
 // only by the column default. The name needs no check: only Parse can have produced it.
 func New(domain values.DomainName) (*Domain, error) {
@@ -38,38 +48,36 @@ func New(domain values.DomainName) (*Domain, error) {
 		return nil, err
 	}
 	return &Domain{
-		domain:         domain,
-		dkimPrivateKey: keys.PrivateKey,
-		dkimPublicKey:  keys.PublicKey,
+		domain:     domain,
+		signingKey: DKIMKey{Selector: defaultSelector, PrivateKey: keys.PrivateKey, PublicKey: keys.PublicKey},
 	}, nil
 }
 
 // LoadParams contains all fields needed to rehydrate a Domain from storage.
 type LoadParams struct {
-	ID             int32
-	Domain         values.DomainName
-	DkimPrivateKey string
-	DkimPublicKey  string
-	CreatedAt      time.Time
-	Tracking       tracking.Policy
+	ID         int32
+	Domain     values.DomainName
+	SigningKey DKIMKey
+	CreatedAt  time.Time
+	Tracking   tracking.Policy
 }
 
 // Load rehydrates a Domain from stored data (used by repository implementations).
 func Load(p LoadParams) *Domain {
 	return &Domain{
-		id:             p.ID,
-		domain:         p.Domain,
-		dkimPrivateKey: p.DkimPrivateKey,
-		dkimPublicKey:  p.DkimPublicKey,
-		createdAt:      p.CreatedAt,
-		tracking:       p.Tracking,
+		id:         p.ID,
+		domain:     p.Domain,
+		signingKey: p.SigningKey,
+		createdAt:  p.CreatedAt,
+		tracking:   p.Tracking,
 	}
 }
 
-func (d *Domain) ID() int32              { return d.id }
-func (d *Domain) DkimPrivateKey() string { return d.dkimPrivateKey }
-func (d *Domain) DkimPublicKey() string  { return d.dkimPublicKey }
-func (d *Domain) CreatedAt() time.Time   { return d.createdAt }
+func (d *Domain) ID() int32            { return d.id }
+func (d *Domain) CreatedAt() time.Time { return d.createdAt }
+
+// SigningKey is the DKIM Key the Domain's mail is signed with.
+func (d *Domain) SigningKey() DKIMKey { return d.signingKey }
 
 // Name is the Domain's canonical domain name. It is what a Repository, and
 // later an authorization Anchor, is addressed with: both must be unable to

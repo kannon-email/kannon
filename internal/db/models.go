@@ -74,15 +74,6 @@ type ApiKey struct {
 	Roles         []string
 }
 
-type Domain struct {
-	ID             int32
-	Domain         string
-	CreatedAt      pgtype.Timestamp
-	DkimPrivateKey string
-	DkimPublicKey  string
-	Tracking       tracking.Policy
-}
-
 type Message struct {
 	MessageID   string
 	Subject     string

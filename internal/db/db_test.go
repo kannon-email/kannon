@@ -44,6 +44,7 @@ func TestDomains(t *testing.T) {
 	// when user create a domain
 	domain, err := q.CreateDomain(t.Context(), CreateDomainParams{
 		Domain:         "test.com",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test",
 		DkimPublicKey:  "test",
 	})
@@ -90,6 +91,7 @@ func TestHashKeyMatchesPostgres(t *testing.T) {
 func TestTemplates(t *testing.T) {
 	domain, err := q.CreateDomain(t.Context(), CreateDomainParams{
 		Domain:         "test.com",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test",
 		DkimPublicKey:  "test",
 	})

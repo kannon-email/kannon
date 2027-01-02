@@ -190,7 +190,7 @@ func NewHandler(s Services) http.Handler {
 
 func domainWire(d *domains.Domain) Domain {
 	p := d.TrackingPolicy()
-	return Domain{Domain: d.Domain(), DkimPublicKey: d.DkimPublicKey(), Tracking: TrackingPolicy{Opens: TrackingMode(p.Opens), Links: TrackingMode(p.Links)}}
+	return Domain{Domain: d.Domain(), DkimPublicKey: d.SigningKey().PublicKey, Tracking: TrackingPolicy{Opens: TrackingMode(p.Opens), Links: TrackingMode(p.Links)}}
 }
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

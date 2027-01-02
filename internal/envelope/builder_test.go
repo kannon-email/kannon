@@ -143,6 +143,7 @@ func TestBuilderRendersSubjectFromAndTo(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "ltok", open: "otok"}, testReturnPath, 0)
@@ -172,6 +173,7 @@ func TestBuilderSignsTheReturnPath(t *testing.T) {
 		MessageID:      "msg-1@test.com",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: newDKIMKeys(t),
 	}}
 	b := envelope.NewBuilder(src, stubTokens{}, testReturnPath, 0)
@@ -196,6 +198,7 @@ func TestBuilderInsertsTrackingPixelAndRewritesLinks(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "LTOK", open: "OTOK"}, testReturnPath, 0)
@@ -224,6 +227,7 @@ func TestBuilderHonoursFrozenTrackingPolicy(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "LTOK", open: "OTOK"}, testReturnPath, 0)
@@ -309,6 +313,7 @@ func TestBuilderHonoursThePerLinkOptOut(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "LTOK", open: "OTOK"}, testReturnPath, 0)
@@ -359,6 +364,7 @@ func TestBuilderMintsTokensCarryingTheFrozenMode(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, modeEchoTokens{}, testReturnPath, 0)
@@ -464,6 +470,7 @@ func trackedBuilderWith(t *testing.T, tokens envelope.TokenIssuer, links ...stri
 		Domain:         "test.com",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: newDKIMKeys(t),
 	}}, tokens, testReturnPath, 0)
 }
@@ -567,6 +574,7 @@ func TestBuilderShouldRetryFollowsTheRetryBudget(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{}, testReturnPath, 0)
@@ -602,6 +610,7 @@ func TestBuilderCarriesTheUnsubscribeEndpoint(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: priv,
 		OneClickUnsubscribe: batch.OneClickUnsubscribe{
 			URLTemplate: "https://sender.example/unsub?email={{ email }}",
@@ -636,6 +645,7 @@ func TestBuilderSignsAFixedHeaderSet(t *testing.T) {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "s2027",
 		DkimPrivateKey: priv,
 	}}
 	b := envelope.NewBuilder(src, stubTokens{link: "ltok", open: "otok"}, testReturnPath, 0)
@@ -650,6 +660,8 @@ func TestBuilderSignsAFixedHeaderSet(t *testing.T) {
 
 	sig := parsed.Header.Get("DKIM-Signature")
 	require.NotEmpty(t, sig)
+	require.Regexp(t, `(?:^|;)\s*d=test\.com;`, sig)
+	require.Regexp(t, `(?:^|;)\s*s=s2027;`, sig, "the selector is the signing key's, not a constant")
 	// Anchored on the tag separator, so this does not match the bh= body hash.
 	m := regexp.MustCompile(`(?:^|;)\s*h=([^;]+)`).FindStringSubmatch(sig)
 	require.Len(t, m, 2, "DKIM-Signature must carry an h= tag")
@@ -675,6 +687,7 @@ func TestBuilderRefusesContentPersonalisedPastThePayload(t *testing.T) {
 			Domain:         "test.com",
 			MessageID:      "msg-1",
 			SenderEmail:    "noreply@test.com",
+			DkimSelector:   "kannon",
 			DkimPrivateKey: priv,
 		}}
 		b := envelope.NewBuilder(src, stubTokens{}, testReturnPath, 1<<20)
@@ -695,6 +708,7 @@ func TestBuilderCountsAttachmentsAgainstThePayload(t *testing.T) {
 		Domain:         "test.com",
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: newDKIMKeys(t),
 		Attachments:    map[string][]byte{"a.pdf": make([]byte, 600)},
 	}}

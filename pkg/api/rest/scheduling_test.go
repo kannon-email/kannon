@@ -80,7 +80,9 @@ func TestScheduledAttachments(t *testing.T) {
 	require.NoError(t, err)
 	keys, err := sqlc.NewDomainsRepository(db).FindByName(ctx, domain)
 	require.NoError(t, err)
-	signatures, err := msgauth.VerifyWithOptions(strings.NewReader(string(message.Body())), &msgauth.VerifyOptions{LookupTXT: func(string) ([]string, error) { return []string{"v=DKIM1; k=rsa; p=" + keys.DkimPublicKey()}, nil }})
+	signatures, err := msgauth.VerifyWithOptions(strings.NewReader(string(message.Body())), &msgauth.VerifyOptions{LookupTXT: func(string) ([]string, error) {
+		return []string{"v=DKIM1; k=rsa; p=" + keys.SigningKey().PublicKey}, nil
+	}})
 	require.NoError(t, err)
 	require.Len(t, signatures, 1)
 	require.NoError(t, signatures[0].Err)

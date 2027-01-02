@@ -22,6 +22,7 @@ func buildWithReplyTo(t *testing.T, r batch.ReplyTo) *mail.Message {
 		MessageID:      "msg-1",
 		SenderEmail:    "noreply@test.com",
 		SenderAlias:    "Test",
+		DkimSelector:   "kannon",
 		DkimPrivateKey: newDKIMKeys(t),
 		ReplyTo:        r,
 	}}

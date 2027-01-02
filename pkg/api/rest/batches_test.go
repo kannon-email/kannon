@@ -127,8 +127,9 @@ func TestInlineBatchRetry(t *testing.T) {
 	require.Contains(t, parsed.Header.Get("DKIM-Signature"), "List-Unsubscribe")
 	domainKeys, err := sqlc.NewDomainsRepository(db).FindByName(t.Context(), values.MustParse("example.com"))
 	require.NoError(t, err)
-	verified, err := msgauth.VerifyWithOptions(strings.NewReader(string(message.Body())), &msgauth.VerifyOptions{LookupTXT: func(string) ([]string, error) {
-		return []string{"v=DKIM1; k=rsa; p=" + domainKeys.DkimPublicKey()}, nil
+	verified, err := msgauth.VerifyWithOptions(strings.NewReader(string(message.Body())), &msgauth.VerifyOptions{LookupTXT: func(name string) ([]string, error) {
+		require.Equal(t, "kannon._domainkey.example.com", name)
+		return []string{"v=DKIM1; k=rsa; p=" + domainKeys.SigningKey().PublicKey}, nil
 	}})
 	require.NoError(t, err)
 	require.Len(t, verified, 1)
@@ -148,8 +149,9 @@ func TestInlineBatchRetry(t *testing.T) {
 	require.Equal(t, `"The Maintainer" <maintainer@elsewhere.example>`, replyParsed.Header.Get("Reply-To"))
 	require.Equal(t, "<sender@example.com>", replyParsed.Header.Get("From"))
 	require.Contains(t, replyParsed.Header.Get("DKIM-Signature"), "Reply-To")
-	replyVerified, err := msgauth.VerifyWithOptions(strings.NewReader(string(replyMessage.Body())), &msgauth.VerifyOptions{LookupTXT: func(string) ([]string, error) {
-		return []string{"v=DKIM1; k=rsa; p=" + domainKeys.DkimPublicKey()}, nil
+	replyVerified, err := msgauth.VerifyWithOptions(strings.NewReader(string(replyMessage.Body())), &msgauth.VerifyOptions{LookupTXT: func(name string) ([]string, error) {
+		require.Equal(t, "kannon._domainkey.example.com", name)
+		return []string{"v=DKIM1; k=rsa; p=" + domainKeys.SigningKey().PublicKey}, nil
 	}})
 	require.NoError(t, err)
 	require.Len(t, replyVerified, 1)

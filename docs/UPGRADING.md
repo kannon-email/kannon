@@ -5,6 +5,23 @@ releases that change behaviour of an installation already in production appear
 here; everything else is in [`CHANGELOG.md`](../CHANGELOG.md), which is
 generated from commits.
 
+## Unreleased — DKIM Keys in a table of their own
+
+### What changes
+
+Each Domain's DKIM keypair is copied from the `domains` table to the new
+`dkim_keys` table, and mail is signed from there. The keys, the `kannon`
+selector and the DNS records do not change. The old columns stay, kept equal by
+database triggers, so processes of the previous release keep working while the
+upgrade rolls out.
+
+### What you have to do
+
+Run `kannon migrate main` before starting the new processes. A later release
+drops `domains.dkim_private_key` and `domains.dkim_public_key`: to upgrade
+without downtime, run this release on every process before installing that one.
+If you read those columns with SQL of your own, read `dkim_keys` instead.
+
 ## Unreleased — API errors no longer carry internal detail
 
 ### What changes

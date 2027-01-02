@@ -19,6 +19,7 @@ func seedBatchFixture(tb testing.TB) (batch.ID, string) {
 	domainName := fmt.Sprintf("test-pool-%d.com", time.Now().UnixNano())
 	_, err := q.CreateDomain(ctx, CreateDomainParams{
 		Domain:         domainName,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test-private",
 		DkimPublicKey:  "test-public",
 	})

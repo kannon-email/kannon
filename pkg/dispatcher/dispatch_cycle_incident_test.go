@@ -129,6 +129,7 @@ func TestDispatchCycle_BudgetDeathMidPage_NoDeliveryLost(t *testing.T) {
 	const domain = "k.incident.test"
 	_, err = q.CreateDomain(ctx, sqlc.CreateDomainParams{
 		Domain:         domain,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: keys.PrivateKey,
 		DkimPublicKey:  keys.PublicKey,
 	})
@@ -198,6 +199,7 @@ func TestDispatchCycle_BudgetDeathMidPage_NoDeliveryLost(t *testing.T) {
 			MessageID:      b.ID().String(),
 			SenderEmail:    "noreply@" + domain,
 			SenderAlias:    "Incident",
+			DkimSelector:   "kannon",
 			DkimPrivateKey: keys.PrivateKey,
 		},
 	}

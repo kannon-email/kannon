@@ -17,6 +17,7 @@ func (h batchTestHelper) CreateDomain(t *testing.T) string {
 	domainName := fmt.Sprintf("test-batch-%d.com", time.Now().UnixNano())
 	_, err := q.CreateDomain(ctx, CreateDomainParams{
 		Domain:         domainName,
+		DkimSelector:   "kannon",
 		DkimPrivateKey: "test-private",
 		DkimPublicKey:  "test-public",
 	})
