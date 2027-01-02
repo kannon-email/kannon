@@ -5,7 +5,24 @@ releases that change behaviour of an installation already in production appear
 here; everything else is in [`CHANGELOG.md`](../CHANGELOG.md), which is
 generated from commits.
 
-## Unreleased — DKIM Keys in a table of their own
+## Unreleased — the DKIM columns of `domains` are dropped
+
+### What changes
+
+`domains.dkim_private_key` and `domains.dkim_public_key` are gone. The keys live
+only in `dkim_keys`.
+
+### What you have to do
+
+To upgrade without downtime, first run 0.6.0, which introduced `dkim_keys`
+(see below), on every process. Processes of an earlier release read the dropped
+columns and stop signing mail as soon as the migration runs. Otherwise stop every
+process, run `kannon migrate main`, and start the new ones.
+
+The migration refuses to run, and changes nothing, if a Domain has no signing
+row in `dkim_keys`.
+
+## 0.6.0 — DKIM Keys in a table of their own
 
 ### What changes
 
@@ -22,7 +39,7 @@ drops `domains.dkim_private_key` and `domains.dkim_public_key`: to upgrade
 without downtime, run this release on every process before installing that one.
 If you read those columns with SQL of your own, read `dkim_keys` instead.
 
-## Unreleased — API errors no longer carry internal detail
+## 0.6.0 — API errors no longer carry internal detail
 
 ### What changes
 
@@ -55,7 +72,7 @@ Clients that parsed a Connect internal error's message must not: quote its
 `X-Request-ID` to find the cause in the API's log. Clients that branch on the Connect code
 of a bad credential or an unknown Template must expect the codes above.
 
-## Unreleased — Health check on an internal port
+## 0.6.0 — Health check on an internal port
 
 ### What changes
 
@@ -74,7 +91,7 @@ Point readiness probes and monitors that called `/v1/health` or
 container. Do not route it from outside the cluster. Set `api.health_port` if
 `8082` is taken on the host.
 
-## Unreleased — strong Admin Token required
+## 0.6.0 — strong Admin Token required
 
 ### What changes
 
@@ -92,7 +109,7 @@ reads it (a Secret behind `env://KANNON_ADMIN_TOKEN`), and give it to every
 caller of the Admin and Stats APIs before upgrading. With the docker-compose
 example, export `KANNON_ADMIN_TOKEN` before `docker compose up`.
 
-## Unreleased — Tracker served only on the Domain's stats host
+## 0.6.0 — Tracker served only on the Domain's stats host
 
 ### What changes
 
@@ -110,7 +127,7 @@ rewrites the `Host` header, or the Tracker is reached only through a single
 shared host, change it so that the original `stats.<domain>` host is passed
 through; otherwise every open and click answers 404.
 
-## Unreleased — no delivery to private destinations
+## 0.6.0 — no delivery to private destinations
 
 ### What changes
 
@@ -127,7 +144,7 @@ Nothing, unless your recipients' mail is relayed through a host on a private
 network (a self-hosted MX, a test relay). Then set
 `sender.allow_private_destinations: true` on the sender.
 
-## Unreleased — Fields bounded per REST Batch
+## 0.6.0 — Fields bounded per REST Batch
 
 ### What changes
 
@@ -144,7 +161,7 @@ Nothing, unless a client sends more fields than that: split such a Batch into
 smaller ones, or move large shared content from `global_fields` into the HTML or
 a Template.
 
-## Unreleased — Prometheus metrics on port 9090
+## 0.6.0 — Prometheus metrics on port 9090
 
 ### What changes
 
@@ -158,7 +175,7 @@ Nothing, unless port `9090` is taken where Kannon runs: then set `metrics.port`,
 turn the listener off with `metrics.enabled: false`. To scrape it, expose the port
 to your scraper only; it is not meant to be published.
 
-## Unreleased — REST API v1
+## 0.6.0 — REST API v1
 
 ### What changes
 
@@ -174,7 +191,7 @@ Nothing now. Before `/v1beta1` is removed, change client base URLs from
 `/v1beta1` to `/v1`, and any Ingress or HTTPRoute that matches `/v1beta1/` only
 so that it also routes `/v1/`.
 
-## Unreleased — REST on its own port
+## 0.6.0 — REST on its own port
 
 ### What changes
 
@@ -191,7 +208,7 @@ Expose the new port: add it to the container and Service, and point whatever
 routes `/v1beta1/` (an Ingress, an HTTPRoute, a client's base URL) at it
 instead of `api.port`. Set `api.rest_port` if `8081` is taken on the host.
 
-## Unreleased — Personalised content within api.max_payload
+## 0.6.0 — Personalised content within api.max_payload
 
 ### What changes
 
@@ -221,7 +238,7 @@ over several calls.
 Treat `message_too_large` as a Recipient refusal reason; clients that already
 treat an unrecognised reason as a refusal of unknown cause need no change.
 
-## Unreleased — Reply-To on REST Batches
+## 0.6.0 — Reply-To on REST Batches
 
 ### What changes
 
@@ -253,7 +270,7 @@ Nothing else, unless something downstream of Kannon looks for a `Reply-To` heade
 on every message, or adds one to your mail in transit. If it looks for one,
 state `reply_to` on your REST Batches.
 
-## Unreleased — Retention for every table and stream
+## 0.6.0 — Retention for every table and stream
 
 ### What changes
 
@@ -303,7 +320,7 @@ And the JetStream streams:
   consumed it; an existing one is empty and can be deleted with
   `nats stream rm kannon-bounce`.
 
-## Unreleased — Signed bounce return paths
+## 0.6.0 — Signed bounce return paths
 
 ### What changes
 
@@ -338,7 +355,7 @@ path and are no longer reported. Their Deliveries have already been handed on,
 so the only effect is that a late DSN for one of them is not recorded as a
 bounce. The same happens to messages in flight whenever the secret is changed.
 
-## Unreleased — aggregate event counting
+## 0.6.0 — aggregate event counting
 
 The aggregate consumer now counts each stored JetStream message once, including
 when an acknowledgement is lost or workers process concurrent redeliveries.
@@ -362,7 +379,7 @@ Existing counters are preserved. Previously counted messages have no markers,
 so replaying pre-upgrade history can still add to those existing counters. The
 migration cannot reconstruct stored-message identities from hourly totals.
 
-## Unreleased — Pseudonymous tracking
+## 0.6.0 — Pseudonymous tracking
 
 ### What changes
 
@@ -431,7 +448,7 @@ it signs one token per Delivery like `identified` does, rather than sharing a
 single token across the Batch the way `anonymous` can. Expect the same dispatch
 cost as `identified`, not the cheaper `anonymous` one.
 
-## Unreleased — One-Click Unsubscribe
+## 0.6.0 — One-Click Unsubscribe
 
 ### What changes
 
@@ -496,7 +513,7 @@ The link in your message *body* is a separate matter and is still tracked like
 any other. If it points at the same URL, keep it out of click tracking with
 `data-no-track` on the `<a>` tag (see below).
 
-## Unreleased — Tracking Policy
+## 0.6.0 — Tracking Policy
 
 ### What changes
 
